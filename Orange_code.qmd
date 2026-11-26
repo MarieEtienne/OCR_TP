@@ -1,0 +1,285 @@
+---
+title: "Orange yields analysis"
+author: "Collot Titouan, Millard Gaethan, Ferreira Gomes Gustavo"
+bibliography: references.bib
+format:
+  html:
+    theme: cosmo
+    css: theme.css
+    toc: true
+    toc_float: true
+editor: 
+  markdown: 
+    canonical: true 
+    wrap: 72
+---
+
+::: {#image-intro layout-ncol="2"}
+![A beautiful orange tree](images/oranger.jpg){#fig-oranger
+width="300px"}
+
+![An orange grove](images/verger_orange.jpg){width="400px"}
+:::
+
+## Orange yield around the world
+
+Found on the **ourworldindata.org**, the data set (@dataset2025) that we
+are using, gives information about the yield of different countries,
+their year of yield from 1861 to 2024, plus the dataset contains codes
+for different parts of the world. The yield is in tonnes per hectare.
+
+## Data Summary
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+library(dplyr)
+orange <- read.csv(file='orange-yields.csv', sep=',', dec='.')
+orange <- rename(orange, Yield_t_per_ha = Oranges...Yield..tonnes.per.hectare.)
+summary(orange)
+
+```
+
+As variables, we have - the entity (country name), a qualitative
+variable - the code (country abbreviation), a qualitative variable - the
+year, a discrete quantitative variable - the yield, a continue
+quantitative variable As the summary of the dataset shows, yield range
+from 0.2871 to 81.9037 tonnes per hectares. This minimum is related to
+French Polynesia in 2023 and the maximum is related to Caribbean in
+1983.
+
+## The World's Largest and Smallest Orange Producers
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+library(dplyr)
+orange_countries <- orange %>%
+  filter(!is.na(Code) & nchar(Code) == 3) # Keep only countries with a 3-character ISO code
+
+# Calculate mean yields by country
+country_means <- orange_countries %>%
+  group_by(Entity) %>%
+  summarise(
+    Average_Yield = mean(Yield_t_per_ha, na.rm = TRUE)
+  ) %>%
+  rename(Country = Entity)
+
+# Extract top 3 highest and bottom 3 lowest average yields
+top_3 <- country_means %>%
+  arrange(desc(Average_Yield)) %>%
+  head(3)
+
+bottom_3 <- country_means %>%
+  arrange(Average_Yield) %>%
+  head(3)
+
+
+cat(
+  "=============================================\n",
+  "  TOP 3 COUNTRIES WITH HIGHEST YIELDS        \n",
+  "=============================================\n",
+  sep = ""
+)
+print(as.data.frame(top_3))
+
+cat(
+  "\n=============================================\n",
+  "  TOP 3 COUNTRIES WITH LOWEST YIELDS         \n",
+  "=============================================\n",
+  sep = ""
+)
+print(as.data.frame(bottom_3))
+```
+
+Although this ranking isn't the most meaningful, we wanted to highlight
+the top 3 best and worst orange producers in the world. This ranking
+could be improved by reducing the number of years used to calculate the
+average, since some countries, such as Guatemala, have only recently
+become major producers.
+
+Here is a comparison of Guatemala's production with the global average
+to illustrate this point :
+
+```{r}
+#| echo: false
+#| label: fig-example
+#| fig-cap: "Comparison of Orange yield between Guatemala and the World"
+#| eval: true
+
+guatemala <- subset(orange, Entity == "Guatemala")
+world <- subset(orange, Entity == "World")
+
+plot(
+  world$Year, world$Yield_t_per_ha,
+  type = "l", col = "blue", lwd = 2,
+  ylim = c(0, max(guatemala$Yield_t_per_ha, na.rm = TRUE) + 5),
+  xlab = "Year", ylab = "Yield (tonnes per hectare)",
+  main = "Orange Yield: Guatemala vs. World Average"
+)
+
+lines(
+  guatemala$Year, guatemala$Yield_t_per_ha,
+  col = "orange", lwd = 2
+)
+
+legend(
+  "topleft",
+  legend = c("Guatemala", "World"),
+  col = c("orange", "blue"),
+  lwd = 2
+)
+
+```
+
+We can see in the @fig-example that Guatemala stands above the rest of
+the world. Even though it is only a mean of the orange world production.
+
+Following this reasoning, we can then recompile the list by limiting the
+data to 2010 to reflect a more current context
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+orange_countries <- orange %>%
+  filter(!is.na(Code) & nchar(Code) == 3)
+
+country_means <- orange_countries %>%
+  filter(Year >= 2010) %>%
+  group_by(Entity) %>%
+  summarise(
+    Average_Yield = mean(Yield_t_per_ha, na.rm = TRUE)
+  ) %>%
+  rename(Country = Entity)
+
+top_3 <- country_means %>%
+  arrange(desc(Average_Yield)) %>%
+  head(3)
+
+bottom_3 <- country_means %>%
+  arrange(Average_Yield) %>%
+  head(3)
+
+cat(
+  "=============================================\n",
+  "TOP 3 COUNTRIES WITH HIGHEST YIELDS SINCE 2010\n",
+  "=============================================\n",
+  sep = ""
+)
+print(as.data.frame(top_3))
+
+cat(
+  "\n=============================================\n",
+  "TOP 3 COUNTRIES WITH LOWEST YIELDS SINCE 2010\n",
+  "=============================================\n",
+  sep = ""
+)
+print(as.data.frame(bottom_3))
+```
+
+## What are the causes of this much disparity?
+
+We can see that the gap between the countries with the highest and
+lowest yields is more than 25 t/ha. This gap can be explained
+biologically, when looking at literature, we know that Citrus plants are
+tropical/subtropical crop, and even if they can technically grow
+flowers, then produce fruits outside of their natural habitats, climate
+will still affect the crops, Citrus crops are vulnerable to cold and
+freezing, where young crops die at -12 °C, the best results were found
+at a temperature between 23 °C and 34°C (@cold_primo). Water will also
+need to be taken into account, as water stress tends to induce the start
+of flowering (@intechopen2024). Yields will greatly depend on these
+various factors linked to climate and explain some of the differences we
+see here.
+
+## How are European yields evolving?
+
+```{r}
+#| echo: false
+europe_data <- orange[orange$Entity=="Europe",]
+```
+
+To make a connection to modeling, we decided to develop a model of
+orange yields in Europe since 1961.
+
+```{r}
+lm_model <- lm(Yield_t_per_ha ~ Year, data = europe_data)
+summary(lm_model)
+```
+
+The extremely low p-values (\<0.001) for Intercept and the Year variable
+shows that the evolution of European Yields can be modeled by a linear
+regression. This model explains approximately 75% of the variability in
+yields (R²=`r round(summary(lm_model)$r.squared, 3)`), and the estimate
+for the Year variable shows that yields tend to increase in Europe
+($\hat{\beta}_1 \approx`r round(coef(lm_model)["Year"], 3)`$).
+
+This result should be viewed with caution. Indeed, yields from a
+previous year can have an impact on the following year. This model does
+not take into account climatic hazards and a country’s economic
+decisions. Furthermore, as we have seen in the case of Guatemala, yields
+can change very quickly; therefore, this analysis should be considered
+only as a trend over the period studied.
+
+```{r}
+#| echo: false
+#| label: fig-lm
+#| fig-cap: "Orange Yield Trend in Europe"
+#| eval: true
+#| 
+plot(
+  europe_data$Year, europe_data$Yield_t_per_ha,
+  type = "b", pch = 19, col = "darkblue",
+  xlab = "Year", ylab = "Yield (tonnes per hectare)",
+  main = "Orange Yield Trend in Europe"
+)
+
+# 4. Add linear regression line
+abline(lm_model, col = "red", lwd = 2)
+
+legend(
+  "topleft",
+  legend = c("European Yields", "Linear Model"),
+  col = c("blue", "red"),
+  pch = c(15, NA),
+  lwd = 2
+)
+```
+
+As can be seen, the figure @fig-lm illustrate the linear model, which we
+already knew models an increasing trend in yields. The formula of the
+linear model is written as :
+$$\hat{y} = `r round(coef(lm_model)["Year"], 3)` x `r round(coef(lm_model)["(Intercept)"], 2)`$$ {#eq-lm}
+
+```{r}
+#| echo: false
+#| label: fig-res-lm
+#| fig-cap: "Residuals from the linear model"
+#| eval: true
+
+plot(europe_data$Year, residuals(lm_model),
+     xlab = "Year", 
+     ylab = "Residuals (t/ha)",
+     main = "Residuals of the Linear Model",
+     pch = 19, col = "blue")
+abline(h = 0, col = "red", lty = 2)
+```
+
+As the figure @fig-res-lm shows, the residuals are random and
+homogeneous.
+
+## Possibility of usage
+
+As exposed by @MichaelIgolima2023ModifiedOP, the orange peel is able to
+absorb heavy metals via bio-adsorption. This is a good option for the
+future, seeing how much the orange production has increased. Seeing
+@fig-oranger, we can imagine the potential in the orange peel.
+
+### References :
+
+::: {#refs}
+:::
